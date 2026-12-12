@@ -1,0 +1,16 @@
+body {
+	inline-size: 240px;
+	margin: 0;
+	font-family: system-ui, sans-serif;
+}
+
+main {
+	display: grid;
+	gap: 8px;
+	padding-block: 12px;
+	padding-inline: 16px;
+}
+
+input {
+	inline-size: 100%;
+}
