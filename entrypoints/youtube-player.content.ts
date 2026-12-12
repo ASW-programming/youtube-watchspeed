@@ -3,6 +3,49 @@ export default defineContentScript({
 	// Runs in the page's own context, where YouTube's player functions are available
 	world: "MAIN",
 	main() {
+		type Player = HTMLElement & {
+			setPlaybackRate?: (rate: number) => void;
+			getPlayerResponse?: () =>
+				| {
+						videoDetails?: {
+							videoId?: string;
+							channelId?: string;
+							author?: string;
+						};
+				  }
+				| undefined;
+		};
+
+		const getPlayer = () =>
+			document.getElementById(
+				location.pathname.startsWith("/shorts/")
+					? "shorts-player"
+					: "movie_player",
+			) as Player | null;
+
+		// Tell the content script which video and channel the player has loaded
+		const reportVideo = () => {
+			const details = getPlayer()?.getPlayerResponse?.()?.videoDetails;
+			if (!details?.videoId || !details.channelId) return;
+
+			window.postMessage(
+				{
+					type: "watchspeed:video",
+					videoId: details.videoId,
+					channel: {
+						id: details.channelId,
+						name: details.author ?? "",
+					},
+				},
+				location.origin,
+			);
+		};
+
+		document.addEventListener("loadedmetadata", reportVideo, true);
+		document.addEventListener("play", reportVideo, true);
+		// Player data can arrive after the video events, so check regularly too
+		window.setInterval(reportVideo, 500);
+
 		window.addEventListener("message", (event) => {
 			if (
 				event.source !== window ||
@@ -11,12 +54,9 @@ export default defineContentScript({
 				return;
 
 			const speed = Number(event.data.speed);
-			const player = document.getElementById("movie_player") as
-				| (HTMLElement & { setPlaybackRate?: (rate: number) => void })
-				| null;
 
 			// Updates the speed shown in the cogwheel menu
-			player?.setPlaybackRate?.(speed);
+			getPlayer()?.setPlaybackRate?.(speed);
 
 			// The player may cap the value, so set the exact speed on the video too
 			document.querySelectorAll("video").forEach((video) => {
