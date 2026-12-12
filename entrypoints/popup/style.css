@@ -12,5 +12,6 @@ main {
 }
 
 input {
+	box-sizing: border-box;
 	inline-size: 100%;
 }
