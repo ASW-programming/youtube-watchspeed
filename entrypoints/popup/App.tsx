@@ -10,6 +10,8 @@ export default function App() {
 	const [channelSpeeds, setChannelSpeeds] = useState<ChannelSpeeds>({});
 	const [channelNames, setChannelNames] = useState<ChannelNames>({});
 	const [showList, setShowList] = useState(false);
+	const [musicOverride, setMusicOverride] = useState(true);
+	const [isMusic, setIsMusic] = useState(false);
 	const [channel, setChannel] = useState<Channel | null>(null);
 	const [tabId, setTabId] = useState<number>();
 
@@ -19,12 +21,14 @@ export default function App() {
 				"defaultSpeed",
 				"channelSpeeds",
 				"channelNames",
+				"musicOverride",
 			]);
 			const savedDefault = Number(stored.defaultSpeed ?? 1);
 			setDefaultSpeed(savedDefault);
 			setSpeed(savedDefault);
 			setChannelSpeeds((stored.channelSpeeds ?? {}) as ChannelSpeeds);
 			setChannelNames((stored.channelNames ?? {}) as ChannelNames);
+			setMusicOverride(stored.musicOverride !== false);
 
 			const [tab] = await browser.tabs.query({
 				active: true,
@@ -38,6 +42,7 @@ export default function App() {
 				});
 				setSpeed(state.speed);
 				setChannel(state.channel);
+				setIsMusic(state.isMusic);
 				setTabId(tab.id);
 			} catch {
 				// The active tab is not a YouTube page
@@ -48,6 +53,8 @@ export default function App() {
 	}, []);
 
 	const channelSpeed = channel ? channelSpeeds[channel.id] : undefined;
+	// While true, the current video's default is 1× whatever else is saved
+	const playingAsMusic = isMusic && musicOverride;
 
 	const updateSpeed = (value: number) => {
 		setSpeed(value);
@@ -59,7 +66,7 @@ export default function App() {
 	const updateDefaultSpeed = (value: number) => {
 		setDefaultSpeed(value);
 		// A channel with its own default is not affected by the global one
-		if (channelSpeed === undefined) setSpeed(value);
+		if (channelSpeed === undefined && !playingAsMusic) setSpeed(value);
 		browser.storage.local.set({ defaultSpeed: value });
 	};
 
@@ -70,7 +77,9 @@ export default function App() {
 		else next[id] = value;
 
 		setChannelSpeeds(next);
-		if (id === channel?.id) setSpeed(value ?? defaultSpeed);
+		if (id === channel?.id && !playingAsMusic) {
+			setSpeed(value ?? defaultSpeed);
+		}
 		browser.storage.local.set({ channelSpeeds: next });
 	};
 
@@ -84,6 +93,14 @@ export default function App() {
 			browser.storage.local.set({ channelNames: names });
 		}
 		updateChannelSpeed(channel.id, value);
+	};
+
+	const updateMusicOverride = (enabled: boolean) => {
+		setMusicOverride(enabled);
+		const otherwise = channelSpeed ?? defaultSpeed;
+		// Matches the content script, which only reacts if the default changes
+		if (isMusic && otherwise !== 1) setSpeed(enabled ? 1 : otherwise);
+		browser.storage.local.set({ musicOverride: enabled });
 	};
 
 	// The channel list replaces the whole popup while it is open
@@ -123,6 +140,14 @@ export default function App() {
 				value={defaultSpeed}
 				onChange={updateDefaultSpeed}
 			/>
+			<label className="checkbox">
+				<input
+					type="checkbox"
+					checked={musicOverride}
+					onChange={(e) => updateMusicOverride(e.target.checked)}
+				/>
+				Play music videos at 1×
+			</label>
 
 			{channel && (
 				<>
