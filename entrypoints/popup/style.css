@@ -1,5 +1,5 @@
 body {
-	inline-size: 240px;
+	inline-size: 280px;
 	margin: 0;
 	font-family: system-ui, sans-serif;
 }
@@ -24,5 +24,43 @@ input {
 
 .checkbox input {
 	inline-size: auto;
+	margin: 0;
+}
+
+.channel-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 80px auto;
+	gap: 8px;
+	max-block-size: 240px;
+	overflow-y: auto;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Each row shares the list's columns, so names, inputs and buttons line up */
+.channel-list li {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+}
+
+.channel-list label {
+	overflow-wrap: anywhere;
+}
+
+.remove {
+	border: none;
+	background: none;
+	padding-block: 2px;
+	padding-inline: 6px;
+	color: inherit;
+	font-size: 18px;
+	font-weight: bold;
+	cursor: pointer;
+}
+
+.empty {
 	margin: 0;
 }

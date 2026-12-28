@@ -1,50 +1,15 @@
 import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
-import type { Channel, ChannelSpeeds } from "@/utils/types";
-
-const MIN_SPEED = 0.25;
-const MAX_SPEED = 4;
-
-interface SpeedInputProps {
-	id: string;
-	label: string;
-	value: number;
-	onChange: (value: number) => void;
-}
-
-function SpeedInput({ id, label, value, onChange }: SpeedInputProps) {
-	const [text, setText] = useState(String(value));
-
-	useEffect(() => setText(String(value)), [value]);
-
-	const update = (next: string) => {
-		// Keep the raw text so the field can be cleared and retyped
-		setText(next);
-
-		const speed = Number(next);
-		if (speed >= MIN_SPEED && speed <= MAX_SPEED) onChange(speed);
-	};
-
-	return (
-		<>
-			<label htmlFor={id}>{label}</label>
-			<input
-				id={id}
-				type="number"
-				min={MIN_SPEED}
-				max={MAX_SPEED}
-				step={0.25}
-				value={text}
-				onChange={(e) => update(e.target.value)}
-			/>
-		</>
-	);
-}
+import type { Channel, ChannelNames, ChannelSpeeds } from "@/utils/types";
+import ChannelList from "./ChannelList";
+import SpeedInput, { MAX_SPEED, MIN_SPEED } from "./SpeedInput";
 
 export default function App() {
 	const [speed, setSpeed] = useState(1);
 	const [defaultSpeed, setDefaultSpeed] = useState(1);
 	const [channelSpeeds, setChannelSpeeds] = useState<ChannelSpeeds>({});
+	const [channelNames, setChannelNames] = useState<ChannelNames>({});
+	const [showList, setShowList] = useState(false);
 	const [channel, setChannel] = useState<Channel | null>(null);
 	const [tabId, setTabId] = useState<number>();
 
@@ -53,11 +18,13 @@ export default function App() {
 			const stored = await browser.storage.local.get([
 				"defaultSpeed",
 				"channelSpeeds",
+				"channelNames",
 			]);
 			const savedDefault = Number(stored.defaultSpeed ?? 1);
 			setDefaultSpeed(savedDefault);
 			setSpeed(savedDefault);
 			setChannelSpeeds((stored.channelSpeeds ?? {}) as ChannelSpeeds);
+			setChannelNames((stored.channelNames ?? {}) as ChannelNames);
 
 			const [tab] = await browser.tabs.query({
 				active: true,
@@ -97,17 +64,44 @@ export default function App() {
 	};
 
 	// Passing undefined removes the channel's own default
-	const updateChannelSpeed = (value: number | undefined) => {
-		if (!channel) return;
-
+	const updateChannelSpeed = (id: string, value: number | undefined) => {
 		const next = { ...channelSpeeds };
-		if (value === undefined) delete next[channel.id];
-		else next[channel.id] = value;
+		if (value === undefined) delete next[id];
+		else next[id] = value;
 
 		setChannelSpeeds(next);
-		setSpeed(value ?? defaultSpeed);
+		if (id === channel?.id) setSpeed(value ?? defaultSpeed);
 		browser.storage.local.set({ channelSpeeds: next });
 	};
+
+	// Saves the name too, so the channel can be recognised in the list
+	const updateCurrentChannelSpeed = (value: number | undefined) => {
+		if (!channel) return;
+
+		if (value !== undefined) {
+			const names = { ...channelNames, [channel.id]: channel.name };
+			setChannelNames(names);
+			browser.storage.local.set({ channelNames: names });
+		}
+		updateChannelSpeed(channel.id, value);
+	};
+
+	// The channel list replaces the whole popup while it is open
+	if (showList) {
+		return (
+			<main>
+				<button type="button" onClick={() => setShowList(false)}>
+					← Back
+				</button>
+
+				<ChannelList
+					channelSpeeds={channelSpeeds}
+					channelNames={channelNames}
+					onChange={updateChannelSpeed}
+				/>
+			</main>
+		);
+	}
 
 	return (
 		<main>
@@ -137,7 +131,7 @@ export default function App() {
 							type="checkbox"
 							checked={channelSpeed !== undefined}
 							onChange={(e) =>
-								updateChannelSpeed(
+								updateCurrentChannelSpeed(
 									e.target.checked ? speed : undefined,
 								)
 							}
@@ -150,11 +144,15 @@ export default function App() {
 							id="channel-speed"
 							label="Channel speed"
 							value={channelSpeed}
-							onChange={updateChannelSpeed}
+							onChange={updateCurrentChannelSpeed}
 						/>
 					)}
 				</>
 			)}
+
+			<button type="button" onClick={() => setShowList(true)}>
+				Show all channels
+			</button>
 		</main>
 	);
 }
