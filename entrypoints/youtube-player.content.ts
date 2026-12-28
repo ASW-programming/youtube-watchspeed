@@ -12,6 +12,9 @@ export default defineContentScript({
 							channelId?: string;
 							author?: string;
 						};
+						microformat?: {
+							playerMicroformatRenderer?: { category?: string };
+						};
 				  }
 				| undefined;
 		};
@@ -25,13 +28,17 @@ export default defineContentScript({
 
 		// Tell the content script which video and channel the player has loaded
 		const reportVideo = () => {
-			const details = getPlayer()?.getPlayerResponse?.()?.videoDetails;
+			const response = getPlayer()?.getPlayerResponse?.();
+			const details = response?.videoDetails;
 			if (!details?.videoId || !details.channelId) return;
 
 			window.postMessage(
 				{
 					type: "watchspeed:video",
 					videoId: details.videoId,
+					isMusic:
+						response?.microformat?.playerMicroformatRenderer
+							?.category === "Music",
 					channel: {
 						id: details.channelId,
 						name: details.author ?? "",

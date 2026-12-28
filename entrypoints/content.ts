@@ -7,17 +7,23 @@ export default defineContentScript({
 		const stored = await browser.storage.local.get([
 			"defaultSpeed",
 			"channelSpeeds",
+			"musicOverride",
 		]);
 		let defaultSpeed = Number(stored.defaultSpeed ?? 1);
 		let channelSpeeds = (stored.channelSpeeds ?? {}) as ChannelSpeeds;
+		// On unless the user has switched it off
+		let musicOverride = stored.musicOverride !== false;
+		let isMusic = false;
 		let channel: Channel | null = null;
 		let videoId: string | null = null;
 		let speed = defaultSpeed;
 		let lastSpeedInput = 0;
 
-		// The channel's own default wins over the global default
-		const getDefaultSpeed = () =>
-			(channel && channelSpeeds[channel.id]) || defaultSpeed;
+		// Music plays at 1×. Otherwise the channel's own default wins over the global one
+		const getDefaultSpeed = () => {
+			if (musicOverride && isMusic) return 1;
+			return (channel && channelSpeeds[channel.id]) || defaultSpeed;
+		};
 
 		const apply = () => {
 			document.querySelectorAll("video").forEach((video) => {
@@ -47,12 +53,16 @@ export default defineContentScript({
 		window.addEventListener("message", (event) => {
 			if (
 				event.source !== window ||
-				event.data?.type !== "watchspeed:video" ||
-				event.data.videoId === videoId
+				event.data?.type !== "watchspeed:video"
 			)
 				return;
 
+			// The category can arrive after the first report of a video
+			const sameVideo = event.data.videoId === videoId;
+			if (sameVideo && (isMusic || !event.data.isMusic)) return;
+
 			videoId = event.data.videoId;
+			isMusic = event.data.isMusic;
 			channel = event.data.channel;
 			speed = getDefaultSpeed();
 			apply();
@@ -92,7 +102,12 @@ export default defineContentScript({
 		document.addEventListener("play", apply, true);
 
 		browser.storage.onChanged.addListener((changes) => {
-			if (!changes.defaultSpeed && !changes.channelSpeeds) return;
+			if (
+				!changes.defaultSpeed &&
+				!changes.channelSpeeds &&
+				!changes.musicOverride
+			)
+				return;
 
 			const previous = getDefaultSpeed();
 
@@ -102,6 +117,10 @@ export default defineContentScript({
 			if (changes.channelSpeeds) {
 				channelSpeeds = (changes.channelSpeeds.newValue ??
 					{}) as ChannelSpeeds;
+			}
+
+			if (changes.musicOverride) {
+				musicOverride = changes.musicOverride.newValue !== false;
 			}
 
 			// Leave the current video alone if its default didn't change
@@ -118,7 +137,7 @@ export default defineContentScript({
 					apply();
 				}
 				if (message.type === "getState") {
-					sendResponse({ speed, channel });
+					sendResponse({ speed, channel, isMusic });
 				}
 			},
 		);
