@@ -1,5 +1,5 @@
 import { browser } from "wxt/browser";
-import type { Channel, ChannelSpeeds } from "@/utils/types";
+import type { Channel, ChannelNames, ChannelSpeeds } from "@/utils/types";
 
 export default defineContentScript({
 	matches: ["*://*.youtube.com/*"],
@@ -29,6 +29,20 @@ export default defineContentScript({
 			);
 		};
 
+		// Fills in names for channels that were saved without one
+		const rememberChannelName = async () => {
+			if (!channel?.name || !channelSpeeds[channel.id]) return;
+
+			const { id, name } = channel;
+			const stored = await browser.storage.local.get("channelNames");
+			const names = (stored.channelNames ?? {}) as ChannelNames;
+			if (names[id] === name) return;
+
+			await browser.storage.local.set({
+				channelNames: { ...names, [id]: name },
+			});
+		};
+
 		// A new video ID means a new video. Ads keep the same ID, so they don't reset the speed
 		window.addEventListener("message", (event) => {
 			if (
@@ -42,6 +56,7 @@ export default defineContentScript({
 			channel = event.data.channel;
 			speed = getDefaultSpeed();
 			apply();
+			rememberChannelName();
 		});
 
 		// Remember when the user touches YouTube's own speed controls
